@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revue EA du jour</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1c2430; --muted:#5d6878; --line:#dde2e8;
+  --accent:#1f5fa8; --accent-ink:#ffffff;
+  --r:#c62828; --r-bg:#fdecec; --w:#d97706; --w-bg:#fff4e0; --x:#6b7280; --x-bg:#eef0f3;
+  --ok:#2e7d32; --shadow:0 1px 2px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12161c; --card:#1b2129; --ink:#e6eaf0; --muted:#9aa5b4; --line:#2c3440;
+    --accent:#5b9be6; --accent-ink:#0d1117;
+    --r:#ff6b6b; --r-bg:#3a1d1f; --w:#ffb347; --w-bg:#3a2c16; --x:#9aa5b4; --x-bg:#262d37;
+    --ok:#6fcf73; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12161c; --card:#1b2129; --ink:#e6eaf0; --muted:#9aa5b4; --line:#2c3440;
+  --accent:#5b9be6; --accent-ink:#0d1117;
+  --r:#ff6b6b; --r-bg:#3a1d1f; --w:#ffb347; --w-bg:#3a2c16; --x:#9aa5b4; --x-bg:#262d37;
+  --ok:#6fcf73; --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+button{font:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1000}
+.top h1{font-size:17px;margin:0;flex:1}
+.top small{color:var(--muted);font-weight:400}
+@media (max-width:600px){.top small{display:none}}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn:hover{filter:brightness(.97)}
+main{max-width:1500px;margin:0 auto;padding:12px 16px 24px}
+.drop{border:2px dashed var(--line);border-radius:14px;background:var(--card);padding:48px 20px;text-align:center;margin-top:24px}
+.drop.over{border-color:var(--accent)}
+.drop h2{margin:0 0 8px;font-size:20px}
+.drop p{color:var(--muted);margin:6px 0 18px}
+.err{background:var(--r-bg);color:var(--r);border-radius:8px;padding:10px 12px;margin-top:12px}
+.warn-note{background:var(--w-bg);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:14px}
+
+/* Bandeau du vol */
+.vol{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow)}
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600;font-size:16px}
+.route .ad{white-space:nowrap}
+.route .ad small{font-weight:400;color:var(--muted)}
+.route .arrow{color:var(--muted)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 16px;margin-top:10px}
+.fact{font-size:14px}
+.fact b{display:block;font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.03em}
+
+/* Onglets */
+.tabs{display:flex;gap:4px;margin:12px 0 10px;overflow-x:auto}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;cursor:pointer;white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tab .n{opacity:.7;margin-left:4px}
+.layout{display:block}
+.panel[hidden]{display:none}
+#map{height:70vh;min-height:320px;border-radius:12px;border:1px solid var(--line)}
+@media (min-width:960px){
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  .tab[data-tab="carte"]{display:none}
+  #panel-carte{display:block !important;position:sticky;top:64px}
+  #map{height:calc(100vh - 90px)}
+}
+
+/* Filtres */
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;user-select:none}
+.chip input{margin:0}
+.chip.off{color:var(--muted)}
+.legend{font-size:13px;color:var(--muted);margin:0 0 10px}
+
+/* NOTAM */
+.notam{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--x);border-radius:10px;margin-bottom:8px;box-shadow:var(--shadow)}
+.notam.R{border-left-color:var(--r)} .notam.W{border-left-color:var(--w)}
+.notam.dim{opacity:.62}
+.notam.sel{outline:2px solid var(--accent)}
+.notam .head{display:grid;grid-template-columns:auto auto 1fr;gap:4px 10px;width:100%;text-align:left;background:none;border:0;padding:10px 12px;cursor:pointer;align-items:start}
+.pill{display:inline-block;min-width:24px;text-align:center;border-radius:6px;font-weight:700;font-size:12px;padding:2px 6px;background:var(--x-bg);color:var(--x)}
+.pill.R{background:var(--r-bg);color:var(--r)} .pill.W{background:var(--w-bg);color:var(--w)}
+.km{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap;padding-top:1px}
+.ttl{font-weight:600}
+.meta{grid-column:3;font-size:13px;color:var(--muted)}
+.flags{grid-column:3;display:flex;flex-wrap:wrap;gap:4px}
+.flag{font-size:12px;border-radius:6px;padding:1px 7px;background:var(--x-bg);color:var(--muted)}
+.flag.hot{background:var(--r-bg);color:var(--r);font-weight:600}
+.flag.sup{background:transparent;border:1px solid var(--line);color:var(--accent)}
+.flag.ok{background:transparent;border:1px solid var(--ok);color:var(--ok)}
+.flag.warn{background:var(--w-bg);color:var(--w);font-weight:600}
+.sup-fold{margin:0 12px 10px 12px;border:1px dashed var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+.sup-fold summary{color:var(--muted)}
+.sup-fold .fold-body{padding-top:6px}
+.body{padding:0 12px 12px 12px;border-top:1px solid var(--line);font-size:14px}
+.body dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:10px 0}
+.body dt{color:var(--muted)}
+.body dd{margin:0}
+.etext{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:10px;margin:8px 0}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+details pre{white-space:pre-wrap;font-size:12px;color:var(--muted)}
+.body .links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+
+/* Instrument */
+.instr{list-style:none;padding:0;margin:0}
+.instr li{display:grid;grid-template-columns:auto auto 1fr;gap:4px 10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.instr li.done{opacity:.55}
+.instr li.done .ttl{text-decoration:line-through}
+.instr input{width:20px;height:20px;margin:1px 0 0}
+.instr .meta{grid-column:3}
+h3{font-size:15px;margin:14px 0 8px}
+.foi{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.foi .btn{color:var(--ink);text-decoration:none;font-weight:600}
+.lbl{display:block;font-weight:600;margin:2px 0 6px}
+.lbl small{font-weight:400;color:var(--muted)}
+.comment{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:10px;font:inherit;resize:vertical}
+.btn.wa-btn{background:#25d366;border-color:#25d366;color:#0b2e17;font-weight:600}
+.wa{width:100%;min-height:360px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.ok{color:var(--ok);font-size:14px}
+
+footer{max-width:1500px;margin:0 auto;padding:6px 16px 28px;color:var(--muted);font-size:13px}
+footer p{margin:4px 0}
+/* Signature : dans le bandeau du haut, sous la barre (elle défile, la barre reste) */
+.sign-top{background:var(--card);border-bottom:1px solid var(--line);padding:6px 16px;font-size:13px;font-style:italic;color:var(--muted);text-align:center}
+.btn.help{width:36px;height:36px;padding:0;border-radius:50%;font-weight:700}
+dialog#help{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:0;width:min(560px,calc(100vw - 32px));max-height:85vh}
+dialog#help::backdrop{background:rgba(0,0,0,.45)}
+.help-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+#helpBody{padding:4px 16px 16px;font-size:14px}
+#helpBody h4{margin:14px 0 4px;font-size:14px}
+#helpBody ul{margin:4px 0;padding-left:20px}
+.leaflet-container{background:var(--bg)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Revue EA du jour <small>— SOFIA-Briefing</small></h1>
+  <button class="btn" id="btnChange" hidden>Changer de PDF</button>
+  <button class="btn help" id="btnHelp" title="Aide" aria-label="Aide">?</button>
+  <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+</header>
+<div class="sign-top">Fait avec passion, entre deux thermiques, par Zey, PP et Adel. Des pilotes normands bénévoles, pas un service officiel : si quelque chose cloche, dis-le nous plutôt qu'au SIA 😉</div>
+
+<main>
+  <section id="drop" class="drop">
+    <h2>Glisse ici ton PDF SOFIA-Briefing</h2>
+    <p>Le dossier « PIB trajet » de ton plan de vol. Le fichier reste sur ton appareil : rien n'est envoyé.</p>
+    <button class="btn primary" id="btnPick">Choisir le PDF</button>
+    <div id="err" class="err" hidden></div>
+  </section>
+
+  <section id="app" hidden>
+    <div id="vol" class="vol"></div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" data-tab="notam" aria-selected="true">NOTAM<span class="n" id="nNotam"></span></button>
+      <button class="tab" data-tab="carte" aria-selected="false">Carte</button>
+      <button class="tab" data-tab="instr" aria-selected="false">Instrument<span class="n" id="nInstr"></span></button>
+      <button class="tab" data-tab="wa" aria-selected="false">Texte</button>
+    </nav>
+    <div class="layout">
+      <div>
+        <div class="panel" id="panel-notam">
+          <div class="filters" id="filters"></div>
+          <p class="legend">Rangés du départ vers l'arrivée. En grisé : ce qui est au-dessus de ton plafond, hors de ton créneau ou sur toute une FIR, d'après le NOTAM lui-même. Rien n'est masqué, et aucun NOTAM n'est écarté d'après un calcul de distance.</p>
+          <div id="list"></div>
+        </div>
+        <div class="panel" id="panel-instr" hidden></div>
+        <div class="panel" id="panel-wa" hidden>
+          <label class="lbl" for="waComment">Ton message <small>(il s'ajoute au texte, juste après le trajet)</small></label>
+          <textarea class="comment" id="waComment" rows="3" placeholder="Ex. : RDV 11 h au treuil de Falaise. Je ne vole pas sans radio aujourd'hui, prévoyez le contournement de Bricy."></textarea>
+          <div class="row share"></div>
+          <textarea class="wa" id="waText" readonly></textarea>
+        </div>
+      </div>
+      <div class="panel" id="panel-carte" hidden><div id="map"></div></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>⚠️ <b>AZBA</b> : l'activation du jour se vérifie sur le <a href="https://www.sia.aviation-civile.gouv.fr/schedules" target="_blank" rel="noopener">site AZBA du SIA</a>. <b>ZSM</b> : vérifier sur SpotAiR.</p>
+  <p>Outil d'aide à la préparation. Il ne remplace ni le dossier SOFIA-Briefing, ni les publications officielles du SIA, ni le jugement du pilote. Les cercles de la carte viennent de la ligne Q des NOTAM : ce ne sont pas les contours réels des zones.</p>
+</footer>
+
+<dialog id="help">
+  <div class="help-head"><b id="helpTitle">Aide</b><button class="btn" id="helpClose" aria-label="Fermer">✕</button></div>
+  <div id="helpBody"></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="data/aerodromes.js"></script>
+<script src="data/supaip-openair.js"></script>
+<script src="js/openair.js"></script>
+<script src="js/sofia.js"></script>
+<script>
+"use strict";
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const RUB = SOFIA.RUBRIQUES;
+const DEFAULT_ON = new Set(["restr", "warn"]);
+const state = { data: null, filters: new Set(DEFAULT_ON), open: new Set(), done: new Set(), fileName: "" };
+
+// ---------- Heures : UTC + locale ----------
+const fLocal = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+const fDay = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+const pad = (n) => String(n).padStart(2, "0");
+const dm = (d) => `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}`;
+const hmUtc = (d) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+const both = (d) => d ? `${dmy(d)} ${hmUtc(d)} UTC (${fLocal.format(d)} locale)` : "—";
+const dur = (min) => min == null ? "—" : `${Math.floor(min / 60)}h${pad(min % 60)}`;
+const fl = (n) => `FL${String(n).padStart(3, "0")}`;
+const m = (ft) => Math.round(ft * SOFIA.FT / 10) * 10;
+const adName = (p) => p.missing ? "(inconnu)" : p.name.replace(/\s+(International\s+)?(Airport|Airfield|airport|airfield|Aerodrome|Air Base|Airbase|Heliport)\b.*$/, "");
+
+// ---------- Chargement ----------
+$("#btnPick").onclick = $("#btnChange").onclick = () => $("#file").click();
+$("#file").onchange = (e) => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ""; };
+const drop = $("#drop");
+["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" || e.target === drop) drop.classList.remove("over"); }));
+document.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+async function loadFile(file) {
+  state.fileName = file.name;
+  await run(await file.arrayBuffer());
+}
+async function run(buf) {
+  const err = $("#err");
+  err.hidden = true;
+  try {
+    if (!window.pdfjsLib) throw new Error("pdf.js n'a pas pu être chargé. Il faut une connexion Internet.");
+    // Copie du PDF d'origine, intacte, pour pouvoir l'ouvrir tel quel (pdf.js « consomme » le tampon ensuite)
+    if (state.pdfUrl) URL.revokeObjectURL(state.pdfUrl);
+    state.pdfUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }));
+    state.data = await SOFIA.analyse(buf);
+    state.open.clear(); state.done.clear(); state.filters = new Set(DEFAULT_ON);
+    $("#drop").hidden = true; $("#app").hidden = false; $("#btnChange").hidden = false;
+    renderAll();
+  } catch (ex) {
+    console.error(ex);
+    $("#drop").hidden = false; $("#app").hidden = true;
+    err.textContent = "Impossible de lire ce PDF : " + ex.message;
+    err.hidden = false;
+  }
+}
+
+// ---------- Onglets ----------
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
+  ["notam", "instr", "wa", "carte"].forEach((t) => $("#panel-" + t).hidden = t !== name);
+  if (name === "carte" && map) setTimeout(() => { map.invalidateSize(); if (!mapFitted) fitRoute(); }, 50);
+}
+const isWide = () => matchMedia("(min-width:960px)").matches;
+
+// ---------- Rendu ----------
+function renderAll() {
+  renderVol(); renderFilters(); renderList(); renderInstr(); renderWa(); renderMap();
+  showTab("notam");
+  if (map) setTimeout(() => { map.invalidateSize(); fitRoute(); }, 60);
+}
+
+function renderVol() {
+  const { params: p, route, start, end, ceilingFt, totalKm } = state.data;
+  const routeHtml = route.map((r) => `<span class="ad">${esc(r.code)} <small>${esc(adName(r))}</small></span>`).join('<span class="arrow">→</span>');
+  const missing = route.filter((r) => r.missing).map((r) => r.code);
+  $("#vol").innerHTML = `
+    <div class="route">${routeHtml || "Trajet non lu"}</div>
+    <div class="facts">
+      <div class="fact"><b>Départ</b>${start ? `${esc(fDay.format(start))}<br>${hmUtc(start)} UTC (${fLocal.format(start)} locale)` : "—"}</div>
+      <div class="fact"><b>Durée · fin</b>${dur(p.durationMin)}${end ? ` · ${hmUtc(end)} UTC` : ""}</div>
+      <div class="fact"><b>Plafond</b>${p.ceilingFl != null ? `${fl(p.ceilingFl)} ≈ ${m(ceilingFt)} m` : "—"}${p.floorFl ? ` · plancher ${fl(p.floorFl)}` : ""}</div>
+      <div class="fact"><b>Couloir</b>${p.halfCorridorNm ?? "—"} NM de part et d'autre${p.radiusNm ? ` · rayon ${p.radiusNm} NM` : ""}</div>
+      <div class="fact"><b>Distance</b>${totalKm ? Math.round(totalKm) + " km en ligne droite" : "—"}</div>
+      <div class="fact"><b>Dossier produit</b>${p.generatedAt ? `${dm(p.generatedAt)} ${hmUtc(p.generatedAt)} UTC` : "—"}</div>
+    </div>
+    <div class="foi">
+      <a class="btn" href="${state.pdfUrl}" target="_blank" rel="noopener">📄 Voir le PDF SOFIA d'origine</a>
+      <span>C'est lui qui fait foi. Cette page n'est qu'une lecture assistée${state.fileName ? ` de « ${esc(state.fileName.split("/").pop())} »` : ""}.</span>
+    </div>
+    ${missing.length ? `<div class="warn-note">Aérodrome inconnu de la table : ${esc(missing.join(", "))}. Les distances et la carte n'en tiennent pas compte.</div>` : ""}
+    ${baseHtml()}`;
+}
+
+// État de la base des contours SUP AIP face aux SUP AIP cités par SOFIA
+function baseHtml() {
+  const b = state.data.supBase, cited = Object.entries(state.data.supCited);
+  if (!b) return `<div class="warn-note">Pas de base de contours SUP AIP : la carte montre seulement les cercles des NOTAM.</div>`;
+  const by = (code) => cited.filter(([, s]) => s.code === code).map(([k]) => k);
+  const recent = by("recent"), absent = by("absent"), lu = by("lu"), ok = by("contour");
+  const last = b.lastKey ? `${String(b.lastKey.num).padStart(3, "0")}/${b.lastKey.yy}` : (b.lastRead || "?");
+  const line = `Base SUP AIP : ${b.count} zones, dernier SUP AIP lu ${esc(last)}, importée le ${esc(b.importedAt.split("-").reverse().join("/"))}.`;
+  const parts = [];
+  if (ok.length) parts.push(`${ok.length} SUP AIP cité${ok.length > 1 ? "s" : ""} par SOFIA avec contour précis`);
+  if (lu.length) parts.push(`${lu.join(", ")} lu${lu.length > 1 ? "s" : ""} par l'expert mais pas dessiné${lu.length > 1 ? "s" : ""}`);
+  if (absent.length) parts.push(`${absent.join(", ")} absent${absent.length > 1 ? "s" : ""} de la base`);
+  const warn = recent.length
+    ? `<div class="warn-note">⚠️ SOFIA cite ${recent.length > 1 ? "des SUP AIP plus récents" : "un SUP AIP plus récent"} que la base : <b>${recent.join(", ")}</b>. La base est peut-être périmée : pour ${recent.length > 1 ? "ces zones" : "cette zone"}, seul le cercle est affiché.</div>` : "";
+  return `<p class="legend" style="margin:10px 0 0">${line}${parts.length ? " " + parts.join(" · ") + "." : ""}</p>${warn}`;
+}
+
+function renderFilters() {
+  const counts = {};
+  state.data.notams.forEach((n) => counts[n.rubrique] = (counts[n.rubrique] || 0) + 1);
+  $("#filters").innerHTML = RUB.filter((r) => counts[r.key]).map((r) => `
+    <label class="chip ${state.filters.has(r.key) ? "" : "off"}"><input type="checkbox" data-k="${r.key}" ${state.filters.has(r.key) ? "checked" : ""}>${esc(r.label)} <span>${counts[r.key]}</span></label>`).join("");
+  $("#filters").querySelectorAll("input").forEach((i) => i.onchange = () => {
+    i.checked ? state.filters.add(i.dataset.k) : state.filters.delete(i.dataset.k);
+    renderFilters(); renderList(); renderMap(false);
+  });
+}
+
+const visibleAll = () => state.data.notams.filter((n) => state.filters.has(n.rubrique));
+// Lignes affichées : un NOTAM trigger rattaché à un NOTAM d'activation visible passe sous lui (replié), il n'a plus sa propre ligne
+const visible = () => {
+  const all = visibleAll(), ids = new Set(all.map((n) => n.id));
+  return all.filter((n) => !(n.groupedUnder && n.groupedUnder.some((id) => ids.has(id))));
+};
+// Pour l'onglet Instrument et le texte : le trigger rattaché est décrit sous son NOTAM d'activation
+const notGrouped = (arr) => arr.filter((n) => !n.groupedUnder);
+const trigLine = (t) => `↳ ${t.sups.map((s) => s.label).join(", ")} en vigueur (NOTAM trigger ${t.id}, ${validity(t) || "validité ?"})`;
+const NO_ACT = "Activable par NOTAM : pas de NOTAM d'activation trouvé dans ce briefing";
+function foldHtml(n) {
+  return (n.triggers || []).map((t) => `
+    <details class="sup-fold"><summary>${esc(trigLine(t))}</summary>
+      <div class="fold-body">
+        <b>${esc(t.title)}</b><br><span class="meta">${esc([limits(t), validity(t)].filter(Boolean).join(" · "))}</span>
+        ${t.sups.map((s) => `<br><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)} (PDF SIA)</a>`).join("")}
+        <div class="etext">${esc(t.eText)}</div>
+        <p class="legend">Hypothèse à confirmer avec les experts : le NOTAM d'activation prime, le SUP AIP reste consultable ici.</p>
+      </div>
+    </details>`).join("");
+}
+const kmLabel = (n) => n.alongKm == null ? "—" : `km ${Math.round(n.alongKm)}`;
+const limits = (n) => n.lower || n.upper ? `${n.lower ? n.lower.label : "?"} → ${n.upper ? n.upper.label : "?"}` : "";
+// « LFOL L'AIGLE SAINT MICHEL » -> « LFOL L'Aigle Saint Michel » ; les lignes FIR ne servent pas dans le résumé
+const titleCase = (s) => s.toLowerCase().replace(/(^|[\s'\-])([a-zà-ÿ])/g, (m0, p, c) => p + c.toUpperCase());
+const locShort = (n) => {
+  const mm = (n.location || "").match(/^([A-Z]{4})\s+(.+)$/);
+  if (!mm || / FIR\b/.test(n.location) || mm[1] === "LFXX") return "";
+  return `${mm[1]} ${titleCase(mm[2])}`;
+};
+const locFull = (n) => (n.location || "").replace(/^([A-Z]{4})\s+(.+)$/, (m0, c, rest) => / FIR\b/.test(n.location) ? n.location.replace(/\s*-\s*/g, " · ") : `${c} ${titleCase(rest)}`);
+const dmy = (d) => dm(d) + (state.data.start && d.getUTCFullYear() !== state.data.start.getUTCFullYear() ? "/" + d.getUTCFullYear() : "");
+const validity = (n) => n.perm ? "permanent" : n.au ? `jusqu'au ${dmy(n.au)}${n.estimated ? " (estimé)" : ""}` : "";
+
+function flagsHtml(n) {
+  const f = [];
+  if (n.concernsFlight) f.push('<span class="flag hot">touche ton vol</span>');
+  if (n.toRead) f.push('<span class="flag hot">zone étendue : lire le détail</span>');
+  if (n.noActivation) f.push('<span class="flag warn">activable par NOTAM : pas de NOTAM trouvé</span>');
+  if (n.triggers) f.push(`<span class="flag">NOTAM d'activation du ${esc(n.triggers.map((t) => t.sups.map((s) => s.key).join(", ")).join(", "))}</span>`);
+  if (n.wholeFir) f.push('<span class="flag">toute la FIR</span>');
+  if (n.aboveCeiling) f.push('<span class="flag">au-dessus de ton plafond</span>');
+  if (n.outOfWindow) f.push('<span class="flag">hors de ton créneau</span>');
+  if (n.geoNote && n.contours.length && n.pos) f.push(`<span class="flag">contour à ${Math.round(n.pos.crossKm)} km du trajet</span>`);
+  else if (n.geoNote) f.push('<span class="flag">centre du cercle Q loin du trajet</span>');
+  if (n.schedule) f.push('<span class="flag">horaires D) à lire</span>');
+  if (n.contours.length) f.push(`<span class="flag ok">contour précis${n.contours.length > 1 ? ` (${n.contours.length} zones)` : ""}</span>`);
+  n.sups.forEach((s) => f.push(`<span class="flag sup" title="${esc(s.status.label)}">${esc(s.label)}${s.status.code === "recent" ? " ⚠️" : ""}</span>`));
+  return f.join("");
+}
+
+function renderList() {
+  const list = visible();
+  $("#nNotam").textContent = list.length;
+  if (!list.length) { $("#list").innerHTML = '<p class="legend">Aucun NOTAM dans les rubriques cochées.</p>'; return; }
+  $("#list").innerHTML = list.map((n) => {
+    // Grisé seulement d'après les données du NOTAM lui-même (plafond, dates, FIR entière), jamais d'après un calcul de distance
+    const dim = !n.concernsFlight && !n.toRead && (n.aboveCeiling || n.outOfWindow || n.wholeFir);
+    const open = state.open.has(n.id);
+    return `<article class="notam ${n.type}${dim ? " dim" : ""}" id="n-${cssId(n.id)}">
+      <button class="head" data-id="${esc(n.id)}" aria-expanded="${open}">
+        <span class="pill ${n.type}">${n.type === "X" ? "·" : n.type}</span>
+        <span class="km">${kmLabel(n)}</span>
+        <span class="ttl">${esc(n.title)}</span>
+        <span class="meta">${esc([limits(n), validity(n), locShort(n)].filter(Boolean).join(" · "))}</span>
+        <span class="flags">${flagsHtml(n)}</span>
+      </button>
+      ${foldHtml(n)}
+      <div class="body" ${open ? "" : "hidden"}>${open ? bodyHtml(n) : ""}</div>
+    </article>`;
+  }).join("");
+  $("#list").querySelectorAll(".head").forEach((b) => b.onclick = () => toggle(b.dataset.id));
+}
+const cssId = (id) => id.replace(/[^A-Za-z0-9]/g, "_");
+
+function bodyHtml(n) {
+  const sup = n.sups.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)} (PDF SIA)</a>`).join("");
+  return `
+    <dl>
+      <dt>NOTAM</dt><dd>${esc(n.id)}${n.trigger ? " · NOTAM trigger" : ""}</dd>
+      ${n.location ? `<dt>Lieu</dt><dd>${esc(locFull(n))}</dd>` : ""}
+      <dt>Du</dt><dd>${both(n.du)}</dd>
+      <dt>Au</dt><dd>${n.perm ? "permanent" : both(n.au) + (n.estimated ? " (estimé)" : "")}</dd>
+      ${n.schedule ? `<dt>Horaires D)</dt><dd>${esc(n.schedule)} <small>(UTC)</small></dd>` : ""}
+      <dt>Limites</dt><dd>${esc(limits(n)) || "—"}</dd>
+      ${n.q ? `<dt>Ligne Q</dt><dd>${esc(n.q.code)} · ${n.q.radiusNm >= 999 ? "toute la FIR" : `rayon ${n.q.radiusNm} NM`}</dd>` : ""}
+      ${n.geoNote ? `<dt>Position</dt><dd>${esc(n.geoNote)}</dd>` : ""}
+      ${n.sups.length ? `<dt>Base SUP AIP</dt><dd>${n.sups.map((s) => `${esc(s.label)} : ${esc(s.status.label)}`).join("<br>")}</dd>` : ""}
+      ${n.contours.length ? `<dt>Contours</dt><dd>${n.contours.length} zone${n.contours.length > 1 ? "s" : ""} connue${n.contours.length > 1 ? "s" : ""} :<br>${n.contours.map((z) => esc(z.name.replace(/\s*SUP\s*AIP.*$/i, "")) + ` <small>(${esc(z.al)} → ${esc(z.ah)})</small>`).join("<br>")}</dd>` : ""}
+    </dl>
+    ${sup ? `<div class="links">${sup}<a href="${SOFIA.SIA_SUP_LIST}" target="_blank" rel="noopener">Liste des SUP AIP (si le lien ne marche pas)</a></div>` : ""}
+    <div class="etext">${esc(n.eText)}</div>
+    <div class="row">${(n.q && !n.wholeFir) || n.contours.length ? `<button class="btn" data-map="${esc(n.id)}">Voir sur la carte</button>` : ""}</div>
+    <details><summary>Texte original</summary><pre>${esc(n.eRaw)}</pre></details>`;
+}
+
+function toggle(id, forceOpen) {
+  const n = state.data.notams.find((x) => x.id === id);
+  const el = document.getElementById("n-" + cssId(id));
+  if (!n || !el) return;
+  const open = forceOpen || !state.open.has(id);
+  open ? state.open.add(id) : state.open.delete(id);
+  const body = el.querySelector(".body");
+  body.hidden = !open;
+  body.innerHTML = open ? bodyHtml(n) : "";
+  el.querySelector(".head").setAttribute("aria-expanded", open);
+  const btn = body.querySelector("[data-map]");
+  if (btn) btn.onclick = () => { showTab(isWide() ? "notam" : "carte"); focusZone(id); };
+  document.querySelectorAll(".notam.sel").forEach((x) => x.classList.remove("sel"));
+  if (open) { el.classList.add("sel"); if (isWide()) focusZone(id); }
+}
+
+// ---------- Instrument ----------
+function renderInstr() {
+  const all = notGrouped(state.data.notams);
+  const hot = all.filter((n) => n.concernsFlight);
+  const read = all.filter((n) => n.toRead);
+  const rw = all.filter((n) => (n.type === "R" || n.type === "W") && !n.concernsFlight && !n.toRead);
+  const item = (n) => `
+      <li class="${state.done.has(n.id) ? "done" : ""}">
+        <input type="checkbox" data-id="${esc(n.id)}" ${state.done.has(n.id) ? "checked" : ""} aria-label="Vérifié">
+        <span><span class="pill ${n.type}">${n.type}</span><br><span class="km">${kmLabel(n)}</span></span>
+        <span><span class="ttl">${esc(n.title)}</span>
+          <div class="meta">${esc([limits(n), validity(n)].filter(Boolean).join(" · "))}</div>
+          <div class="meta">${esc(n.id)}${n.schedule ? " · horaires D) " + esc(n.schedule) + " UTC" : ""}${n.sups.length ? " · " + n.sups.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(", ") : ""}</div>
+          ${n.geoNote ? `<div class="meta">📐 ${esc(n.geoNote)}</div>` : ""}
+          ${(n.triggers || []).map((t) => `<div class="meta">${esc(trigLine(t))}</div>`).join("")}
+          ${n.noActivation ? `<div class="meta"><b>⚠️ ${NO_ACT}.</b></div>` : ""}
+          ${n.why ? `<div class="meta">Écartée : ${esc(n.why)}</div>` : ""}
+        </span>
+      </li>`;
+  rw.forEach((n) => n.why = whyApart(n));
+  $("#nInstr").textContent = hot.length + read.length;
+  $("#panel-instr").innerHTML = `
+    <div class="row share"></div>
+    <p class="legend">Toutes les zones R et W citées par SOFIA, sous ton plafond et dans ton créneau, dans l'ordre du vol. Aucune n'est retirée d'après un calcul de distance : quand le contour précis est loin du trajet, c'est écrit (📐), à toi de juger. Coche quand tu as vérifié la zone dans l'instrument (présente, bonnes limites, bon état).</p>
+    ${hot.length ? `<ul class="instr">${hot.map(item).join("")}</ul>` : '<p>Aucune zone R ou W ne touche ton vol d\'après ce dossier.</p>'}
+    ${read.length ? `<h3>Zones étendues à lire (${read.length})</h3>
+    <p class="legend">Leur cercle Q dépasse 50 NM de rayon et aucun contour n'est connu : ouvre le SUP AIP pour voir où sont les zones.</p>
+    <ul class="instr">${read.map(item).join("")}</ul>` : ""}
+    ${rw.length ? `<h3>Mises à part (${rw.length})</h3>
+    <p class="legend">D'après les données du NOTAM lui-même : au-dessus de ton plafond, hors de ton créneau, ou avis sur toute une FIR. Elles restent là, à toi de confirmer.</p>
+    <ul class="instr">${rw.map(item).join("")}</ul>` : ""}
+    <p class="warn-note">⚠️ AZBA : vérifie l'activation du jour sur le <a href="${SOFIA.AZBA_URL}" target="_blank" rel="noopener">site AZBA du SIA</a>. ZSM : SpotAiR.</p>`;
+  fillShare($("#panel-instr .share"));
+  $("#panel-instr").querySelectorAll("input[type=checkbox]").forEach((i) => i.onchange = () => {
+    i.checked ? state.done.add(i.dataset.id) : state.done.delete(i.dataset.id);
+    i.closest("li").classList.toggle("done", i.checked);
+  });
+}
+
+function whyApart(n) {
+  return [n.aboveCeiling && "au-dessus de ton plafond", n.outOfWindow && "hors de ton créneau", n.wholeFir && "avis sur toute une FIR"].filter(Boolean).join(", ");
+}
+
+// ---------- WhatsApp ----------
+function renderWa() {
+  const { params: p, route, start, end, ceilingFt } = state.data;
+  const notams = notGrouped(state.data.notams);
+  const hot = notams.filter((n) => n.concernsFlight);
+  const read = notams.filter((n) => n.toRead);
+  const rw = notams.filter((n) => (n.type === "R" || n.type === "W") && !n.concernsFlight && !n.toRead);
+  const L = [];
+  L.push(`🪂 *Revue EA${start ? " – " + fDay.format(start) : ""}*`);
+  L.push(`Trajet : ${route.map((r) => `${r.code} ${adName(r)}`).join(" → ")}`);
+  L.push(`Départ ${start ? `${hmUtc(start)} UTC (${fLocal.format(start)} locale)` : "—"} · durée ${dur(p.durationMin)} · plafond ${p.ceilingFl != null ? `${fl(p.ceilingFl)} (≈${m(ceilingFt)} m)` : "—"}`);
+  const comment = $("#waComment").value.trim();
+  if (comment) { L.push(""); L.push(`💬 ${comment}`); }
+  L.push("");
+  L.push(hot.length ? `*Zones R/W sur le trajet (ordre du vol) :*` : "*Aucune zone R/W ne touche le vol d'après SOFIA.*");
+  for (const n of hot) {
+    L.push(`${n.type === "R" ? "🔴" : "🟠"} ${kmLabel(n)} · ${n.title}`);
+    L.push(`   ${[limits(n), validity(n), n.schedule ? "horaires " + n.schedule + " UTC" : ""].filter(Boolean).join(" · ")} · ${n.id}`);
+    if (n.geoNote) L.push(`   📐 ${n.geoNote}`);
+    (n.triggers || []).forEach((t) => L.push(`   ${trigLine(t)}`));
+    if (n.noActivation) L.push(`   ⚠️ ${NO_ACT}`);
+    n.sups.forEach((s) => L.push(`   ${s.label} : ${s.url}`));
+  }
+  if (read.length) {
+    L.push("");
+    L.push("*Zones étendues, à lire dans le SUP AIP :*");
+    for (const n of read) {
+      L.push(`${n.type === "R" ? "🔴" : "🟠"} ${n.title} · ${limits(n)} · ${n.id}`);
+      n.sups.forEach((s) => L.push(`   ${s.label} : ${s.url}`));
+    }
+  }
+  if (rw.length) {
+    L.push("");
+    L.push("*Mises à part (d'après le NOTAM lui-même) :*");
+    for (const n of rw) L.push(`▫️ ${n.id} · ${n.title} · ${whyApart(n)}`);
+  }
+  L.push("");
+  L.push(`⚠️ AZBA : vérifier l'activation du jour sur ${SOFIA.AZBA_URL}`);
+  L.push(`ZSM : vérifier sur SpotAiR.`);
+  L.push(`_Source : SOFIA-Briefing produit le ${p.generatedAt ? `${dm(p.generatedAt)} ${hmUtc(p.generatedAt)} UTC` : "?"}. Aide à la préparation, ne remplace pas les documents officiels._`);
+  $("#waText").value = L.join("\n");
+  // Le bouton WhatsApp ouvre WhatsApp avec le texte prérempli : tu choisis le groupe et tu envoies toi-même
+  const href = "https://wa.me/?text=" + encodeURIComponent($("#waText").value);
+  document.querySelectorAll('[data-act="wa"]').forEach((a) => a.href = href);
+}
+
+// Boutons « Copier le texte » et « WhatsApp », présents dans les onglets Instrument et Texte
+function fillShare(row) {
+  if (!row) return;
+  row.innerHTML = `<button class="btn primary" data-act="copy">Copier le texte</button>
+    <a class="btn wa-btn" data-act="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent($("#waText").value)}">Envoyer sur WhatsApp</a>
+    <span class="ok" hidden>Copié ✓</span>`;
+  row.querySelector('[data-act="copy"]').onclick = async () => {
+    const ta = $("#waText");
+    try { await navigator.clipboard.writeText(ta.value); }
+    catch { ta.hidden = false; ta.select(); document.execCommand("copy"); }
+    const ok = row.querySelector(".ok"); ok.hidden = false; setTimeout(() => ok.hidden = true, 2000);
+  };
+}
+fillShare($("#panel-wa .share"));
+$("#waComment").addEventListener("input", () => { if (state.data) renderWa(); });
+
+// ---------- Carte ----------
+let map = null, layers = null, zoneLayers = {}, routeBounds = null;
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+function offset(p, dxKm, dyKm) {
+  return [p.lat + dyKm / 110.574, p.lon + dxKm / (111.32 * Math.cos(p.lat * Math.PI / 180))];
+}
+function legRect(A, B, halfKm) {
+  const kx = 111.32 * Math.cos(((A.lat + B.lat) / 2) * Math.PI / 180), ky = 110.574;
+  const bx = (B.lon - A.lon) * kx, by = (B.lat - A.lat) * ky, len = Math.hypot(bx, by) || 1;
+  const nx = -by / len * halfKm, ny = bx / len * halfKm;
+  return [offset(A, nx, ny), offset(B, nx, ny), offset(B, -nx, -ny), offset(A, -nx, -ny)];
+}
+
+function renderMap(refit = true) {
+  if (!window.L) { $("#map").innerHTML = '<p class="legend" style="padding:12px">La carte (Leaflet) n\'a pas pu être chargée : il faut une connexion Internet.</p>'; return; }
+  if (!map) {
+    map = L.map("map", { zoomControl: true });
+    // Fonds de carte sans clé. OpenStreetMap refuse les pages ouvertes par double-clic (« Access blocked ») : il n'est pas proposé.
+    const IGN = (layer, fmt) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`;
+    const bases = {
+      "IGN Plan": L.tileLayer(IGN("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png"), { maxZoom: 19, attribution: "© IGN Géoplateforme" }),
+      "IGN Photos": L.tileLayer(IGN("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"), { maxZoom: 19, attribution: "© IGN Géoplateforme" }),
+      "Relief (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: "© Esri" })
+    };
+    let choice = "IGN Plan";
+    try { const saved = localStorage.getItem("revue-ea.fond"); if (bases[saved]) choice = saved; } catch {}
+    bases[choice].addTo(map);
+    L.control.layers(bases, null, { position: "topright", collapsed: !isWide() }).addTo(map);
+    map.on("baselayerchange", (e) => { try { localStorage.setItem("revue-ea.fond", e.name); } catch {} });
+    layers = L.layerGroup().addTo(map);
+  }
+  layers.clearLayers(); zoneLayers = {};
+  if (refit) mapFitted = false;
+  const { params: p, route } = state.data;
+  const pts = route.filter((r) => !r.missing);
+  const halfKm = (p.halfCorridorNm || 0) * SOFIA.NM, radKm = (p.radiusNm || 0) * SOFIA.NM;
+  const corr = { color: cssVar("--accent"), weight: 1, fillOpacity: .06, dashArray: "4 4" };
+  for (let i = 0; i < pts.length - 1; i++) L.polygon(legRect(pts[i], pts[i + 1], halfKm), corr).addTo(layers);
+  pts.forEach((pt, i) => {
+    const r = (i === 0 || i === pts.length - 1) && radKm ? radKm : halfKm;
+    if (r) L.circle([pt.lat, pt.lon], { ...corr, radius: r * 1000 }).addTo(layers);
+  });
+  if (pts.length >= 2) L.polyline(pts.map((x) => [x.lat, x.lon]), { color: cssVar("--accent"), weight: 3 }).addTo(layers);
+  pts.forEach((pt, i) => L.circleMarker([pt.lat, pt.lon], { radius: 6, color: "#fff", weight: 2, fillColor: cssVar("--accent"), fillOpacity: 1 })
+    .bindTooltip(`${pt.code} ${adName(pt)}${i === 0 ? " (départ)" : i === pts.length - 1 ? " (arrivée)" : ""}`).addTo(layers));
+  routeBounds = pts.length ? L.latLngBounds(pts.map((x) => [x.lat, x.lon])).pad(0.15) : null;
+
+  for (const n of visible()) {
+    const hasCircle = n.q && !n.wholeFir;
+    if (!hasCircle && !n.contours.length) continue;
+    const col = n.type === "R" ? cssVar("--r") : n.type === "W" ? cssVar("--w") : cssVar("--x");
+    const dim = !n.concernsFlight && !n.toRead;
+    const tip = `${n.type === "X" ? "" : n.type + " · "}${esc(n.title)}<br>${esc(limits(n))}`;
+    const group = L.featureGroup();
+    let focus;
+    if (n.contours.length) {
+      // Contour précis connu : on le dessine, et le grand cercle de la ligne Q passe en gris
+      const polys = n.contours.map((z) => L.polygon(z.poly, { color: col, weight: dim ? 1 : 2, opacity: dim ? .6 : .95, fillOpacity: dim ? .08 : .28 })
+        .bindTooltip(`${esc(z.name.replace(/\s*SUP\s*AIP.*$/i, ""))}<br>${esc(z.al)} → ${esc(z.ah)}<br><small>${esc(n.id)}</small>`, { sticky: true }).addTo(group));
+      focus = L.featureGroup(polys).getBounds();
+      if (hasCircle) L.circle([n.q.lat, n.q.lon], { radius: Math.max(n.q.radiusNm, 0.5) * SOFIA.NM * 1000, color: cssVar("--x"), weight: 2.5, opacity: .8, fillOpacity: 0, dashArray: "8 6", interactive: false }).addTo(group);
+    } else {
+      const big = n.q.radiusNm > 50;
+      const c = L.circle([n.q.lat, n.q.lon], {
+        radius: Math.max(n.q.radiusNm, 0.5) * SOFIA.NM * 1000, color: col, weight: dim ? 1 : 2,
+        opacity: dim ? .5 : .9, fillOpacity: big ? 0 : dim ? .05 : .15, dashArray: big || dim ? "6 5" : null
+      }).bindTooltip(tip, { sticky: true }).addTo(group);
+      focus = L.latLng(n.q.lat, n.q.lon).toBounds(c.getRadius() * 2);
+    }
+    group.on("click", () => { if (!isWide()) showTab("notam"); toggle(n.id, true); document.getElementById("n-" + cssId(n.id))?.scrollIntoView({ behavior: "smooth", block: "center" }); });
+    group.addTo(layers);
+    zoneLayers[n.id] = { group, focus };
+  }
+  if (refit) fitRoute();
+}
+// Une carte cachée (onglet fermé sur téléphone) n'a pas de taille : on recadre à l'ouverture
+let mapFitted = false;
+function fitRoute() {
+  if (!map || !routeBounds) return;
+  const visibleMap = map.getContainer().offsetWidth > 0;
+  if (visibleMap) { map.invalidateSize(); map.fitBounds(routeBounds); }
+  mapFitted = visibleMap;
+}
+function focusZone(id) {
+  const z = zoneLayers[id];
+  if (!map || !z) return;
+  setTimeout(() => {
+    map.invalidateSize();
+    const b = z.focus;
+    const huge = b.getNorthEast().distanceTo(b.getSouthWest()) > 150000;
+    // Zone très grande : on montre aussi le trajet ; sinon zone + trajet si elle est loin
+    map.fitBounds(routeBounds && huge ? L.latLngBounds(routeBounds.getSouthWest(), routeBounds.getNorthEast()).extend(b) : b.pad(0.6));
+    const first = z.group.getLayers().find((l) => l.getTooltip());
+    if (first) first.openTooltip(b.getCenter());
+  }, 60);
+}
+
+// ---------- Aide contextuelle ----------
+const HELP_ALWAYS = `<h4>À ne jamais oublier</h4><ul>
+  <li><b>AZBA</b> : l'activation du jour se lit sur le <a href="${SOFIA.AZBA_URL}" target="_blank" rel="noopener">site AZBA du SIA</a>, pas ici.</li>
+  <li><b>ZSM</b> : sur SpotAiR.</li>
+  <li>Seuls SOFIA-Briefing et les publications du SIA font foi. Le bouton « 📄 Voir le PDF SOFIA d'origine » du bandeau ouvre ton PDF tel quel. Tu restes commandant de bord.</li></ul>`;
+const HELP = {
+  accueil: ["Bien démarrer", `
+    <h4>Obtenir le PDF SOFIA</h4><ul>
+      <li>Sur SOFIA-Briefing, prépare un <b>PIB trajet</b> : aérodrome de départ, points tournants, destination, date et heure de décollage (UTC), durée, plafond (FL), demi-couloir et rayon.</li>
+      <li>Enregistre le PDF, puis glisse-le dans cette page (ou « Choisir le PDF »).</li></ul>
+    <h4>Le fichier reste chez toi</h4><p>Le PDF est lu dans ton navigateur. Rien n'est envoyé.</p>
+    <h4>Il faut du réseau</h4><p>Pour lire le PDF, afficher la carte et son fond.</p>`],
+  notam: ["Lire la liste des NOTAM", `<ul>
+      <li><b>R</b> rouge : restriction. <b>W</b> orange : avertissement. <b>·</b> gris : le reste.</li>
+      <li><b>km</b> : distance depuis le départ, le long du trajet. La liste suit l'ordre du vol.</li>
+      <li><b>En grisé</b> : au-dessus de ton plafond, hors de ton créneau ou sur toute une FIR, d'après les données du NOTAM. Rien n'est caché.</li>
+      <li><b>Touche ton vol</b> : zone R ou W citée par SOFIA, sous ton plafond et dans ton créneau. L'outil ne retire jamais une zone parce que son contour précis serait loin : il l'écrit (« contour à 65 km du trajet ») et te laisse juger.</li>
+      <li><b>Zone étendue</b> : le cercle Q dépasse 50 NM. Le NOTAM ne dit pas où sont les zones : ouvre le SUP AIP.</li>
+      <li><b>Horaires D)</b> : la zone n'est active qu'à certaines heures (UTC). Lis-les.</li>
+      <li>Les cases du haut filtrent par rubrique. Un clic sur un NOTAM l'ouvre. « Texte original » montre le texte du PDF.</li></ul>`],
+  carte: ["Lire la carte", `<ul>
+      <li>Trait bleu : ton trajet. Zone bleutée : ton couloir et les cercles de départ et d'arrivée.</li>
+      <li><b>Zones pleines</b> : le contour précis, quand le SUP AIP cité par SOFIA est dans la base des contours embarquée (dessinée par l'expert). Le grand cercle de la ligne Q passe alors en gris pointillé.</li>
+      <li><b>Cercles rouges et orange</b> : pas de contour connu, on ne montre que la <b>ligne Q</b> du NOTAM. Ce n'est <b>pas</b> le contour réel : une zone réelle est souvent bien plus petite.</li>
+      <li>Le bandeau du vol dit jusqu'à quel SUP AIP va la base. Si SOFIA cite un SUP AIP plus récent, un avertissement s'affiche.</li>
+      <li>En pointillé : les zones écartées, ou très larges (plus de 50 NM).</li>
+      <li>Un clic sur un cercle ouvre le NOTAM dans la liste.</li>
+      <li>Le bouton en haut à droite change le fond de carte. Ton choix est retenu.</li></ul>`],
+  instr: ["Préparer ton instrument", `<ul>
+      <li>La liste reprend les zones R et W qui touchent ton vol, dans l'ordre du vol.</li>
+      <li>Pour chacune, vérifie dans ton instrument (XCTrack ou autre) qu'elle est présente, avec les bonnes limites, et active ou non selon l'horaire. Puis coche.</li>
+      <li>Les cases ne sont pas enregistrées : elles servent pendant la revue.</li>
+      <li>Les écartées restent visibles dans l'onglet NOTAM.</li></ul>`],
+  wa: ["Partager au groupe", `<ul>
+      <li>« Ton message » : quelques mots à toi (RDV, consigne, radio…). Ils s'ajoutent au texte juste après le trajet.</li>
+      <li>« Copier le texte » : pour le coller où tu veux.</li>
+      <li>« Envoyer sur WhatsApp » : ouvre WhatsApp avec le texte prêt. Tu choisis le groupe et tu envoies toi-même. Les mêmes boutons sont dans l'onglet Instrument.</li>
+      <li>Les liens SUP AIP mènent au PDF officiel du SIA.</li>
+      <li>Relis avant d'envoyer : c'est toi qui partages.</li></ul>`]
+};
+function currentHelpKey() {
+  if ($("#app").hidden) return "accueil";
+  const sel = document.querySelector('.tab[aria-selected="true"]');
+  return sel ? sel.dataset.tab : "notam";
+}
+$("#btnHelp").onclick = () => {
+  const [title, html] = HELP[currentHelpKey()] || HELP.accueil;
+  $("#helpTitle").textContent = "Aide · " + title;
+  $("#helpBody").innerHTML = html + HELP_ALWAYS;
+  $("#help").showModal();
+};
+$("#helpClose").onclick = () => $("#help").close();
+$("#help").addEventListener("click", (e) => { if (e.target.id === "help") $("#help").close(); });
+
+// Raccourci d'essai (uniquement quand la page est servie en http) : revue-ea.html?pdf=samples/xxx.pdf
+const qp = new URLSearchParams(location.search).get("pdf");
+if (qp && location.protocol.startsWith("http")) fetch(qp).then((r) => r.arrayBuffer()).then((b) => { state.fileName = qp; run(b); });
+</script>
+</body>
+</html>

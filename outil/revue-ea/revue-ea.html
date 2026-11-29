@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Revue EA du jour</title>
+<title>Visualisation pédagogique d'un bulletin SOFIA-Briefing</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{
@@ -31,6 +31,11 @@ html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent)}
 button{font:inherit;color:inherit}
+/* Bandeau permanent : dans l'en-tête collant, donc toujours visible, sans bouton de fermeture */
+.top{flex-wrap:wrap}
+.formation{flex-basis:100%;margin:6px -16px -10px;padding:6px 16px;background:var(--w-bg);color:var(--ink);font-size:13px;border-top:1px solid var(--line)}
+.formation a{font-weight:600;white-space:nowrap}
+.situation{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:6px}
 .top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1000}
 .top h1{font-size:17px;margin:0;flex:1}
 .top small{color:var(--muted);font-weight:400}
@@ -141,10 +146,11 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
 </head>
 <body>
 <header class="top">
-  <h1>Revue EA du jour <small>— SOFIA-Briefing</small></h1>
+  <h1>Visualisation pédagogique <small>d'un bulletin SOFIA-Briefing</small></h1>
   <button class="btn" id="btnChange" hidden>Changer de PDF</button>
   <button class="btn help" id="btnHelp" title="Aide" aria-label="Aide">?</button>
   <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+  <div class="formation" role="note">⚠ <b>Outil de formation</b> : il ne remplace pas ta consultation de SOFIA-Briefing, seule source qui fait foi. <a href="https://sofia-briefing.aviation-civile.gouv.fr/" target="_blank" rel="noopener">Ouvrir SOFIA-Briefing</a></div>
 </header>
 <div class="sign-top">Fait avec passion, entre deux thermiques, par Zey, PP et Adel. Des pilotes normands bénévoles, pas un service officiel : si quelque chose cloche, dis-le nous plutôt qu'au SIA 😉</div>
 
@@ -274,7 +280,12 @@ function renderVol() {
   const { params: p, route, start, end, ceilingFt, totalKm } = state.data;
   const routeHtml = route.map((r) => `<span class="ad">${esc(r.code)} <small>${esc(adName(r))}</small></span>`).join('<span class="arrow">→</span>');
   const missing = route.filter((r) => r.missing).map((r) => r.code);
+  // Sous-titre « Situation » : la date du vol et l'heure de production lues dans le PDF chargé
+  const gen = p.generatedAt;
+  const sameDay = gen && start && dm(gen) === dm(start);
+  const situation = `Situation du ${start ? `${dm(start)}/${start.getUTCFullYear()}` : "?"}, bulletin produit ${gen ? (sameDay ? "" : `le ${dm(gen)} `) + `à ${hmUtc(gen)} UTC` : "à une heure inconnue"}, chargé à titre éducatif`;
   $("#vol").innerHTML = `
+    <div class="situation">${esc(situation)}</div>
     <div class="route">${routeHtml || "Trajet non lu"}</div>
     <div class="facts">
       <div class="fact"><b>Départ</b>${start ? `${esc(fDay.format(start))}<br>${hmUtc(start)} UTC (${fLocal.format(start)} locale)` : "—"}</div>
@@ -483,7 +494,7 @@ function renderWa() {
   const read = notams.filter((n) => n.toRead);
   const rw = notams.filter((n) => (n.type === "R" || n.type === "W") && !n.concernsFlight && !n.toRead);
   const L = [];
-  L.push(`🪂 *Revue EA${start ? " – " + fDay.format(start) : ""}*`);
+  L.push(`🪂 *Outil Formation${start ? " – situation du " + fDay.format(start) : ""}*`);
   L.push(`Trajet : ${route.map((r) => `${r.code} ${adName(r)}`).join(" → ")}`);
   L.push(`Départ ${start ? `${hmUtc(start)} UTC (${fLocal.format(start)} locale)` : "—"} · durée ${dur(p.durationMin)} · plafond ${p.ceilingFl != null ? `${fl(p.ceilingFl)} (≈${m(ceilingFt)} m)` : "—"}`);
   const comment = $("#waComment").value.trim();

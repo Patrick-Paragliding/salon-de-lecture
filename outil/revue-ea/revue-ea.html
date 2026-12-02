@@ -136,6 +136,10 @@ footer p{margin:4px 0}
 /* Signature : dans le bandeau du haut, sous la barre (elle défile, la barre reste) */
 .sign-top{background:var(--card);border-bottom:1px solid var(--line);padding:6px 16px;font-size:13px;font-style:italic;color:var(--muted);text-align:center}
 .btn.help{width:36px;height:36px;padding:0;border-radius:50%;font-weight:700}
+dialog#welcome{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:0;width:min(520px,calc(100vw - 32px))}
+dialog#welcome::backdrop{background:rgba(0,0,0,.55)}
+#welcomeBody{padding:4px 16px 16px;font-size:15px}
+.welcome-actions .btn{text-decoration:none}
 dialog#help{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:0;width:min(560px,calc(100vw - 32px));max-height:85vh}
 dialog#help::backdrop{background:rgba(0,0,0,.45)}
 .help-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
@@ -195,6 +199,20 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
   <p>⚠️ <b>AZBA</b> : l'activation du jour se vérifie sur le <a href="https://www.sia.aviation-civile.gouv.fr/schedules" target="_blank" rel="noopener">site AZBA du SIA</a>. <b>ZSM</b> : vérifier sur SpotAiR.</p>
   <p>Outil d'aide à la préparation. Il ne remplace ni le dossier SOFIA-Briefing, ni les publications officielles du SIA, ni le jugement du pilote. Les cercles de la carte viennent de la ligne Q des NOTAM : ce ne sont pas les contours réels des zones.</p>
 </footer>
+
+<!-- Message d'accueil : au premier accès, et de nouveau quand son texte change (WELCOME_VERSION) -->
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+  <div class="help-head"><b id="welcomeTitle">⚠ Outil de formation</b></div>
+  <div id="welcomeBody">
+    <p>Cette page t'aide à lire un bulletin SOFIA-Briefing que tu as toi-même demandé et chargé. Elle sert à apprendre, pas à préparer ton vol à ta place.</p>
+    <p>Seul <b>SOFIA-Briefing</b> fait foi, avec les publications du SIA. En cas de doute ou de différence, c'est la source officielle qui a raison.</p>
+    <p>Tu restes seul responsable de la préparation et de la conduite de ton vol.</p>
+    <div class="row welcome-actions">
+      <button class="btn primary" id="welcomeOk">J'ai compris</button>
+      <a class="btn" href="https://sofia-briefing.aviation-civile.gouv.fr/" target="_blank" rel="noopener">Aller sur SOFIA-Briefing</a>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="help">
   <div class="help-head"><b id="helpTitle">Aide</b><button class="btn" id="helpClose" aria-label="Fermer">✕</button></div>
@@ -701,6 +719,25 @@ $("#btnHelp").onclick = () => {
 };
 $("#helpClose").onclick = () => $("#help").close();
 $("#help").addEventListener("click", (e) => { if (e.target.id === "help") $("#help").close(); });
+
+// ---------- Message d'accueil ----------
+// Changer WELCOME_VERSION quand le texte change : tout le monde le revoit une fois.
+// On ne garde que « version lue », dans le navigateur du pilote ; rien n'est envoyé.
+const WELCOME_VERSION = "v1";
+const WELCOME_KEY = "revue-ea.accueil";
+function welcomeSeen() { try { return localStorage.getItem(WELCOME_KEY) === WELCOME_VERSION; } catch { return false; } }
+const welcome = $("#welcome");
+// Pas de fermeture par Échap : il faut lire et cliquer « J'ai compris ».
+// Chrome ignore parfois l'annulation d'Échap (sans clic préalable) : on rouvre alors le message.
+let welcomeAck = false;
+welcome.addEventListener("cancel", (e) => e.preventDefault());
+welcome.addEventListener("close", () => { if (!welcomeAck) welcome.showModal(); });
+$("#welcomeOk").onclick = () => {
+  welcomeAck = true;
+  try { localStorage.setItem(WELCOME_KEY, WELCOME_VERSION); } catch {}
+  welcome.close();
+};
+if (!welcomeSeen()) welcome.showModal();
 
 // Raccourci d'essai (uniquement quand la page est servie en http) : revue-ea.html?pdf=samples/xxx.pdf
 const qp = new URLSearchParams(location.search).get("pdf");

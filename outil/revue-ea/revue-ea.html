@@ -115,8 +115,9 @@ details pre{white-space:pre-wrap;font-size:12px;color:var(--muted)}
 /* Instrument */
 .instr{list-style:none;padding:0;margin:0}
 .instr li{display:grid;grid-template-columns:auto auto 1fr;gap:4px 10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
-.instr li.done{opacity:.55}
-.instr li.done .ttl{text-decoration:line-through}
+/* Retour de test (02/12/2026) : une zone cochée n'est pas barrée (ça ressemble à « supprimée ») ; on marque « ✓ Vu » */
+.instr li.done{border-color:var(--ok);background:color-mix(in srgb, var(--ok) 7%, var(--card))}
+.instr li.done .ttl::before{content:"✓ Vu · ";color:var(--ok);font-weight:700}
 .instr input{width:20px;height:20px;margin:1px 0 0}
 .instr .meta{grid-column:3}
 h3{font-size:15px;margin:14px 0 8px}
@@ -451,7 +452,7 @@ function renderInstr() {
   const rw = all.filter((n) => (n.type === "R" || n.type === "W") && !n.concernsFlight && !n.toRead);
   const item = (n) => `
       <li class="${state.done.has(n.id) ? "done" : ""}">
-        <input type="checkbox" data-id="${esc(n.id)}" ${state.done.has(n.id) ? "checked" : ""} aria-label="Vérifié">
+        <input type="checkbox" data-id="${esc(n.id)}" ${state.done.has(n.id) ? "checked" : ""} aria-label="Vu">
         <span><span class="pill ${n.type}">${n.type}</span><br><span class="km">${kmLabel(n)}</span></span>
         <span><span class="ttl">${esc(n.title)}</span>
           <div class="meta">${esc([limits(n), validity(n)].filter(Boolean).join(" · "))}</div>
@@ -657,6 +658,7 @@ const HELP = {
       <li>Sur SOFIA-Briefing, prépare un <b>PIB trajet</b> : aérodrome de départ, points tournants, destination, date et heure de décollage (UTC), durée, plafond (FL), demi-couloir et rayon.</li>
       <li>Enregistre le PDF, puis glisse-le dans cette page (ou « Choisir le PDF »).</li></ul>
     <h4>Le fichier reste chez toi</h4><p>Le PDF est lu dans ton navigateur. Rien n'est envoyé.</p>
+    <h4>Connexion Internet nécessaire</h4><p>La lecture du PDF et la carte utilisent des outils chargés en ligne. Sans réseau, au déco par exemple, la page ne peut pas lire ton bulletin : fais ta revue avant de partir. Ton PDF, lui, n'est toujours pas envoyé.</p>
     <h4>Il faut du réseau</h4><p>Pour lire le PDF, afficher la carte et son fond.</p>`],
   notam: ["Lire la liste des NOTAM", `<ul>
       <li><b>R</b> rouge : restriction. <b>W</b> orange : avertissement. <b>·</b> gris : le reste.</li>

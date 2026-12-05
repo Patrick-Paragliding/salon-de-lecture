@@ -54,18 +54,28 @@ window.OPENAIR = (() => {
     }
     return out;
   }
-  const notamIds = (s) => [...new Set((String(s).match(/\b[A-Z]{4}-[A-Z]\d{4}\/\d{2}\b/g) || []))];
+  // Numéros de NOTAM : complets (« LFFA-R3114/26 ») ou courts (« NOTAM R3114/26 »).
+  // Les NOTAM français du bulletin SOFIA portent le préfixe LFFA : on le rajoute aux numéros courts.
+  function notamIds(s) {
+    const out = new Set(String(s).match(/\b[A-Z]{4}-[A-Z]\d{4}\/\d{2}\b/g) || []);
+    for (const m of String(s).matchAll(/\bNOTAM\s+([A-Z]\d{4}\/\d{2})\b/gi)) out.add("LFFA-" + m[1].toUpperCase());
+    return [...out];
+  }
+  // En-tête de section : « *------------- SUP AIP 250/26 -------------- ». Il rattache toutes les zones qui suivent,
+  // jusqu'à la section suivante (convention du fichier de décembre 2026, où le nom AN ne porte pas le numéro).
+  const SECTION = /^\*\s*-{3,}\s*(.*?)\s*-{3,}\s*$/;
 
   function parse(text) {
     const lines = String(text || "").replace(/\r/g, "").split("\n");
     const zones = [];
     const listed = {};           // SUP AIP cités dans l'en-tête du fichier, avec la note de l'expert
-    let pendingComments = [], z = null, center = null, dir = "+", seenFirst = false;
+    let pendingComments = [], z = null, center = null, dir = "+", seenFirst = false, section = "";
+    let updated = "";            // « * Mise à jour : 05/12/2026 », si le fichier l'indique
 
     const close = () => {
       if (!z) return;
       if (z.poly.length > 2) {
-        const tag = [z.name, ...z.comments].join(" ");
+        const tag = [z.name, z.section, ...z.comments].join(" ");
         z.sups = supKeys(tag);
         z.notams = notamIds(tag);
         zones.push(z);
@@ -78,6 +88,9 @@ window.OPENAIR = (() => {
       // Une ligne vide sépare : les commentaires d'avant ne décrivent pas la zone suivante
       if (!l) { pendingComments = []; continue; }
       if (l.startsWith("*")) {
+        const sec = l.match(SECTION);
+        if (sec && sec[1]) { section = sec[1]; continue; }   // un trait seul ne change pas de section
+        if (!updated) { const u = l.match(/Mise\s+[àa]\s+jour\s*:\s*(\d{2}\/\d{2}\/\d{4})/i); if (u) updated = u[1]; }
         if (!seenFirst) {
           const m = l.match(/^\*\s*SUP\s*AIP\s*(\d{1,3})\s*\/\s*(\d{2,4})\s*(.*)$/i);
           if (m) listed[`${String(+m[1]).padStart(3, "0")}/${m[2].slice(-2)}`] = m[3].trim();
@@ -92,7 +105,7 @@ window.OPENAIR = (() => {
       switch (cmd.toUpperCase()) {
         case "AC":
           close(); seenFirst = true;
-          z = { cls: rest, name: "", ay: "", ah: "", al: "", poly: [], comments: pendingComments };
+          z = { cls: rest, name: "", ay: "", ah: "", al: "", poly: [], comments: pendingComments, section };
           pendingComments = [];
           break;
         case "AN": if (z) z.name = rest; break;
@@ -127,7 +140,7 @@ window.OPENAIR = (() => {
       }
     }
     close();
-    return { zones, listed };
+    return { zones, listed, updated };
   }
 
   return { parse, supKeys };

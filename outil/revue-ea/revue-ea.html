@@ -155,7 +155,7 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
   <button class="btn" id="btnChange" hidden>Changer de PDF</button>
   <button class="btn help" id="btnHelp" title="Aide" aria-label="Aide">?</button>
   <input type="file" id="file" accept="application/pdf,.pdf" hidden>
-  <div class="formation" role="note">⚠ <b>Outil de formation</b> : il ne remplace pas ta consultation de SOFIA-Briefing, seule source qui fait foi. <a href="https://sofia-briefing.aviation-civile.gouv.fr/" target="_blank" rel="noopener">Ouvrir SOFIA-Briefing</a></div>
+  <div class="formation" role="note">⚠ <b>Outil de formation</b> : il ne remplace pas ta consultation de SOFIA-Briefing, seule source qui fait foi. <span id="supWarn" hidden><b>Les contours de SUP AIP affichés ne sont pas garantis</b> : seul le PDF du SUP AIP publié par le SIA fait foi. </span><a href="https://sofia-briefing.aviation-civile.gouv.fr/" target="_blank" rel="noopener">Ouvrir SOFIA-Briefing</a></div>
 </header>
 <div class="sign-top">Fait avec passion, entre deux thermiques, par Zey, PP et Adel. Des pilotes normands bénévoles, pas un service officiel : si quelque chose cloche, dis-le nous plutôt qu'au SIA 😉</div>
 
@@ -196,7 +196,7 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
 </main>
 
 <footer>
-  <p>⚠️ <b>AZBA</b> : l'activation du jour se vérifie sur le <a href="https://www.sia.aviation-civile.gouv.fr/schedules" target="_blank" rel="noopener">site AZBA du SIA</a>. <b>ZSM</b> : vérifier sur SpotAiR.</p>
+  <p>⚠️ <b>AZBA</b> : l'activation du jour se vérifie sur le <a href="https://www.sia.aviation-civile.gouv.fr/schedules" target="_blank" rel="noopener">site AZBA du SIA</a>. <b>ZSM</b> : consulte les zones actives sur le <a href="https://www.stac.aviation-civile.gouv.fr/fr/zsm" target="_blank" rel="noopener">site ZSM du STAC</a>.</p>
   <p>Outil d'aide à la préparation. Il ne remplace ni le dossier SOFIA-Briefing, ni les publications officielles du SIA, ni le jugement du pilote. Les cercles de la carte viennent de la ligne Q des NOTAM : ce ne sont pas les contours réels des zones.</p>
 </footer>
 
@@ -230,6 +230,8 @@ dialog#help::backdrop{background:rgba(0,0,0,.45)}
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
 const $ = (s) => document.querySelector(s);
+// Source officielle des ZSM actives (STAC, DGAC), vérifiée le 04/12/2026. SpotAiR n'est pas confirmé comme source des ZSM.
+const ZSM_URL = "https://www.stac.aviation-civile.gouv.fr/fr/zsm";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const RUB = SOFIA.RUBRIQUES;
 const DEFAULT_ON = new Set(["restr", "warn"]);
@@ -329,7 +331,9 @@ function baseHtml() {
   const by = (code) => cited.filter(([, s]) => s.code === code).map(([k]) => k);
   const recent = by("recent"), absent = by("absent"), lu = by("lu"), ok = by("contour");
   const last = b.lastKey ? `${String(b.lastKey.num).padStart(3, "0")}/${b.lastKey.yy}` : (b.lastRead || "?");
-  const line = `Base SUP AIP : ${b.count} zones, dernier SUP AIP lu ${esc(last)}, importée le ${esc(b.importedAt.split("-").reverse().join("/"))}.`;
+  // La date qui compte pour le pilote est celle du fichier (« mis à jour le … ») ; à défaut, la date d'import dans l'outil
+  const when = b.updated ? `mise à jour du ${esc(b.updated)}` : `importée le ${esc(b.importedAt.split("-").reverse().join("/"))}`;
+  const line = `Base SUP AIP : ${b.count} zones, SUP AIP le plus récent ${esc(last)}, ${when}.`;
   const parts = [];
   if (ok.length) parts.push(`${ok.length} SUP AIP cité${ok.length > 1 ? "s" : ""} par SOFIA avec contour précis`);
   if (lu.length) parts.push(`${lu.join(", ")} lu${lu.length > 1 ? "s" : ""} par l'expert mais pas dessiné${lu.length > 1 ? "s" : ""}`);
@@ -386,7 +390,7 @@ const validity = (n) => n.perm ? "permanent" : n.au ? `jusqu'au ${dmy(n.au)}${n.
 
 function flagsHtml(n) {
   const f = [];
-  if (n.concernsFlight) f.push('<span class="flag hot">touche ton vol</span>');
+  if (n.concernsFlight) f.push('<span class="flag hot">sur le parcours</span>');
   if (n.toRead) f.push('<span class="flag hot">zone étendue : lire le détail</span>');
   if (n.noActivation) f.push('<span class="flag warn">activable par NOTAM : pas de NOTAM trouvé</span>');
   if (n.triggers) f.push(`<span class="flag">NOTAM d'activation du ${esc(n.triggers.map((t) => t.sups.map((s) => s.key).join(", ")).join(", "))}</span>`);
@@ -486,14 +490,14 @@ function renderInstr() {
   $("#panel-instr").innerHTML = `
     <div class="row share"></div>
     <p class="legend">Toutes les zones R et W citées par SOFIA, sous ton plafond et dans ton créneau, dans l'ordre du vol. Aucune n'est retirée d'après un calcul de distance : quand le contour précis est loin du trajet, c'est écrit (📐), à toi de juger. Coche quand tu as vérifié la zone dans l'instrument (présente, bonnes limites, bon état).</p>
-    ${hot.length ? `<ul class="instr">${hot.map(item).join("")}</ul>` : '<p>Aucune zone R ou W ne touche ton vol d\'après ce dossier.</p>'}
+    ${hot.length ? `<ul class="instr">${hot.map(item).join("")}</ul>` : '<p>Aucune zone R ou W sur le parcours d\'après ce dossier.</p>'}
     ${read.length ? `<h3>Zones étendues à lire (${read.length})</h3>
     <p class="legend">Leur cercle Q dépasse 50 NM de rayon et aucun contour n'est connu : ouvre le SUP AIP pour voir où sont les zones.</p>
     <ul class="instr">${read.map(item).join("")}</ul>` : ""}
     ${rw.length ? `<h3>Mises à part (${rw.length})</h3>
     <p class="legend">D'après les données du NOTAM lui-même : au-dessus de ton plafond, hors de ton créneau, ou avis sur toute une FIR. Elles restent là, à toi de confirmer.</p>
     <ul class="instr">${rw.map(item).join("")}</ul>` : ""}
-    <p class="warn-note">⚠️ AZBA : vérifie l'activation du jour sur le <a href="${SOFIA.AZBA_URL}" target="_blank" rel="noopener">site AZBA du SIA</a>. ZSM : SpotAiR.</p>`;
+    <p class="warn-note">⚠️ AZBA : vérifie l'activation du jour sur le <a href="${SOFIA.AZBA_URL}" target="_blank" rel="noopener">site AZBA du SIA</a>. ZSM : consulte les zones actives sur le <a href="${ZSM_URL}" target="_blank" rel="noopener">site ZSM du STAC</a>.</p>`;
   fillShare($("#panel-instr .share"));
   $("#panel-instr").querySelectorAll("input[type=checkbox]").forEach((i) => i.onchange = () => {
     i.checked ? state.done.add(i.dataset.id) : state.done.delete(i.dataset.id);
@@ -519,7 +523,7 @@ function renderWa() {
   const comment = $("#waComment").value.trim();
   if (comment) { L.push(""); L.push(`💬 ${comment}`); }
   L.push("");
-  L.push(hot.length ? `*Zones R/W sur le trajet (ordre du vol) :*` : "*Aucune zone R/W ne touche le vol d'après SOFIA.*");
+  L.push(hot.length ? `*Zones R/W sur le trajet (ordre du vol) :*` : "*Aucune zone R/W sur le parcours d'après SOFIA.*");
   for (const n of hot) {
     L.push(`${n.type === "R" ? "🔴" : "🟠"} ${kmLabel(n)} · ${n.title}`);
     L.push(`   ${[limits(n), validity(n), n.schedule ? "horaires " + n.schedule + " UTC" : ""].filter(Boolean).join(" · ")} · ${n.id}`);
@@ -543,7 +547,7 @@ function renderWa() {
   }
   L.push("");
   L.push(`⚠️ AZBA : vérifier l'activation du jour sur ${SOFIA.AZBA_URL}`);
-  L.push(`ZSM : vérifier sur SpotAiR.`);
+  L.push(`ZSM : consulter les zones actives sur ${ZSM_URL}`);
   L.push(`_Source : SOFIA-Briefing produit le ${p.generatedAt ? `${dm(p.generatedAt)} ${hmUtc(p.generatedAt)} UTC` : "?"}. Aide à la préparation, ne remplace pas les documents officiels._`);
   $("#waText").value = L.join("\n");
   // Le bouton WhatsApp ouvre WhatsApp avec le texte prérempli : tu choisis le groupe et tu envoies toi-même
@@ -668,7 +672,7 @@ function focusZone(id) {
 // ---------- Aide contextuelle ----------
 const HELP_ALWAYS = `<h4>À ne jamais oublier</h4><ul>
   <li><b>AZBA</b> : l'activation du jour se lit sur le <a href="${SOFIA.AZBA_URL}" target="_blank" rel="noopener">site AZBA du SIA</a>, pas ici.</li>
-  <li><b>ZSM</b> : sur SpotAiR.</li>
+  <li><b>ZSM</b> : les zones actives et leur contour se lisent sur le <a href="${ZSM_URL}" target="_blank" rel="noopener">site ZSM du STAC</a>. L'eAIP (ENR 5.6-A) ne donne que les secteurs concernés.</li>
   <li>Seuls SOFIA-Briefing et les publications du SIA font foi. Le bouton « 📄 Voir le PDF SOFIA d'origine » du bandeau ouvre ton PDF tel quel. Tu restes commandant de bord.</li></ul>`;
 const HELP = {
   accueil: ["Bien démarrer", `
@@ -682,7 +686,7 @@ const HELP = {
       <li><b>R</b> rouge : restriction. <b>W</b> orange : avertissement. <b>·</b> gris : le reste.</li>
       <li><b>km</b> : distance depuis le départ, le long du trajet. La liste suit l'ordre du vol.</li>
       <li><b>En grisé</b> : au-dessus de ton plafond, hors de ton créneau ou sur toute une FIR, d'après les données du NOTAM. Rien n'est caché.</li>
-      <li><b>Touche ton vol</b> : zone R ou W citée par SOFIA, sous ton plafond et dans ton créneau. L'outil ne retire jamais une zone parce que son contour précis serait loin : il l'écrit (« contour à 65 km du trajet ») et te laisse juger.</li>
+      <li><b>Sur le parcours</b> : zone R ou W citée par SOFIA, sous ton plafond et dans ton créneau. L'outil ne retire jamais une zone parce que son contour précis serait loin : il l'écrit (« contour à 65 km du trajet ») et te laisse juger.</li>
       <li><b>Zone étendue</b> : le cercle Q dépasse 50 NM. Le NOTAM ne dit pas où sont les zones : ouvre le SUP AIP.</li>
       <li><b>Horaires D)</b> : la zone n'est active qu'à certaines heures (UTC). Lis-les.</li>
       <li>Les cases du haut filtrent par rubrique. Un clic sur un NOTAM l'ouvre. « Texte original » montre le texte du PDF.</li></ul>`],
@@ -695,7 +699,7 @@ const HELP = {
       <li>Un clic sur un cercle ouvre le NOTAM dans la liste.</li>
       <li>Le bouton en haut à droite change le fond de carte. Ton choix est retenu.</li></ul>`],
   instr: ["Préparer ton instrument", `<ul>
-      <li>La liste reprend les zones R et W qui touchent ton vol, dans l'ordre du vol.</li>
+      <li>La liste reprend les zones R et W sur le parcours, dans l'ordre du vol.</li>
       <li>Pour chacune, vérifie dans ton instrument (XCTrack ou autre) qu'elle est présente, avec les bonnes limites, et active ou non selon l'horaire. Puis coche.</li>
       <li>Les cases ne sont pas enregistrées : elles servent pendant la revue.</li>
       <li>Les écartées restent visibles dans l'onglet NOTAM.</li></ul>`],
@@ -720,12 +724,19 @@ $("#btnHelp").onclick = () => {
 $("#helpClose").onclick = () => $("#help").close();
 $("#help").addEventListener("click", (e) => { if (e.target.id === "help") $("#help").close(); });
 
+// Bandeau : la mise en garde sur les contours SUP AIP n'apparaît que si une base de contours est chargée
+if (window.SUPAIP_OPENAIR) $("#supWarn").hidden = false;
+
 // ---------- Message d'accueil ----------
-// Changer WELCOME_VERSION quand le texte change : tout le monde le revoit une fois.
-// On ne garde que « version lue », dans le navigateur du pilote ; rien n'est envoyé.
+// Décision de PP (04/12/2026) : le message revient à chaque ouverture (onglet ou navigateur fermé puis rouvert),
+// mais pas quand on recharge la page. C'est la mémoire « de session » du navigateur (sessionStorage) :
+// elle survit au rechargement et s'efface à la fermeture de l'onglet. Rien n'est envoyé ni conservé.
+// Changer WELCOME_VERSION quand le texte change.
 const WELCOME_VERSION = "v1";
 const WELCOME_KEY = "revue-ea.accueil";
-function welcomeSeen() { try { return localStorage.getItem(WELCOME_KEY) === WELCOME_VERSION; } catch { return false; } }
+function welcomeSeen() { try { return sessionStorage.getItem(WELCOME_KEY) === WELCOME_VERSION; } catch { return false; } }
+// La version du 02/12/2026 gardait « v1 » en mémoire permanente (localStorage) : on l'efface, plus rien n'y reste.
+try { localStorage.removeItem(WELCOME_KEY); } catch {}
 const welcome = $("#welcome");
 // Pas de fermeture par Échap : il faut lire et cliquer « J'ai compris ».
 // Chrome ignore parfois l'annulation d'Échap (sans clic préalable) : on rouvre alors le message.
@@ -734,7 +745,7 @@ welcome.addEventListener("cancel", (e) => e.preventDefault());
 welcome.addEventListener("close", () => { if (!welcomeAck) welcome.showModal(); });
 $("#welcomeOk").onclick = () => {
   welcomeAck = true;
-  try { localStorage.setItem(WELCOME_KEY, WELCOME_VERSION); } catch {}
+  try { sessionStorage.setItem(WELCOME_KEY, WELCOME_VERSION); } catch {}
   welcome.close();
 };
 if (!welcomeSeen()) welcome.showModal();

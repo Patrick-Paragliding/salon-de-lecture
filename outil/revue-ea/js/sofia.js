@@ -300,7 +300,7 @@ window.SOFIA = (() => {
     if (!src || !window.OPENAIR) return (baseCache = { zones: [], listed: {}, info: null });
     const { zones, listed } = window.OPENAIR.parse(src.text);
     const lr = String(src.lastRead || "").match(/(\d{1,3})\s*\/\s*(\d{2})/);
-    baseCache = { zones, listed, info: { importedAt: src.importedAt, lastRead: src.lastRead, lastKey: lr ? { num: +lr[1], yy: +lr[2] } : null, count: zones.length } };
+    baseCache = { zones, listed, info: { importedAt: src.importedAt, updated: src.updated || "", source: src.source || "", lastRead: src.lastRead, lastKey: lr ? { num: +lr[1], yy: +lr[2] } : null, count: zones.length } };
     return baseCache;
   }
   // Où en est la base pour un SUP AIP cité par SOFIA ?
